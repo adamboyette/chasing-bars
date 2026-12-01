@@ -6,76 +6,118 @@
 <title>Which shape is winning the week?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0e0e0e;
-    --card: #141414;
-    --ink: #111111;
-    --accent: #f3f0a2;
+    --bg: #07060d;
+    --card: #0d0b18;
+    --accent: #fff27a;
+    --accent-glow: #ffb43a;
     --chart-h: clamp(340px, 72vh, 620px);
+    --pixel: "Press Start 2P", ui-monospace, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body {
-    background: var(--bg);
+    background:
+      radial-gradient(ellipse at 50% 40%, #1a1233 0%, var(--bg) 70%);
     color: var(--accent);
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-family: var(--pixel);
     display: grid;
     place-items: center;
     overflow: hidden;
+    -webkit-font-smoothing: none;
+  }
+
+  /* CRT scanlines + vignette over everything */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1000;
+    background:
+      repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.65) 100%);
+    mix-blend-mode: multiply;
+  }
+
+  .glow {
+    text-shadow:
+      0 0 2px #fff,
+      0 0 6px var(--accent),
+      0 0 14px var(--accent-glow),
+      0 0 28px var(--accent-glow);
   }
 
   .stage {
     width: min(1220px, 96vw);
     background: var(--card);
-    border-radius: 22px;
+    border: 3px solid #2b2350;
+    box-shadow: 0 0 0 3px #07060d, 0 0 40px rgba(120, 80, 255, .25), inset 0 0 60px rgba(120, 80, 255, .12);
     padding: clamp(14px, 2.4vw, 28px);
     display: grid;
     grid-template-columns: 1fr auto;
     gap: clamp(16px, 3vw, 48px);
+    animation: flicker 6s infinite steps(1);
   }
 
   .chart {
     position: relative;
     height: var(--chart-h);
-    border-radius: 0 0 6px 18px;
-    overflow: hidden;
+    /* faint arcade grid floor */
+    background:
+      linear-gradient(rgba(140,110,255,.08) 1px, transparent 1px) 0 0 / 100% 24px;
+    border-bottom: 3px solid #3a2f6e;
   }
 
   .bar {
+    --c: #fff;
     position: absolute;
     left: 0;
     bottom: 0;
-    color: var(--ink);
+    color: #fff;
     will-change: transform, height;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: clamp(10px, 1.4vw, 18px) clamp(8px, 1.2vw, 16px);
-    box-shadow: 0 0 0 0 rgba(0,0,0,0);
-    transition: box-shadow .3s;
+    padding: clamp(10px, 1.2vw, 16px) clamp(6px, .9vw, 12px);
+    border: 3px solid var(--c);
+    border-bottom: 0;
+    background:
+      repeating-linear-gradient(to bottom, rgba(255,255,255,.07) 0 2px, transparent 2px 6px),
+      linear-gradient(to top,
+        color-mix(in srgb, var(--c) 70%, transparent),
+        color-mix(in srgb, var(--c) 25%, transparent));
+    box-shadow:
+      0 0 6px var(--c),
+      0 0 22px color-mix(in srgb, var(--c) 70%, transparent),
+      0 0 48px color-mix(in srgb, var(--c) 35%, transparent),
+      inset 0 0 18px color-mix(in srgb, var(--c) 60%, transparent);
+    transition: box-shadow .3s, filter .3s;
   }
-  .bar.moving { box-shadow: 10px 0 24px rgba(0,0,0,.35); }
+  .bar.moving { filter: brightness(1.35) saturate(1.2); }
+  .bar .rank, .bar .value, .bar .label {
+    text-shadow: 0 0 2px #fff, 0 0 8px var(--c), 0 0 16px var(--c);
+  }
   .bar .rank {
     order: 2;
-    font-size: clamp(13px, 1.5vw, 19px);
-    opacity: .85;
+    font-size: clamp(9px, 1vw, 13px);
     font-variant-numeric: tabular-nums;
   }
   .bar .meta {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    line-height: 1;
+    line-height: 1.2;
     white-space: nowrap;
   }
-  .bar .value {
-    font-size: clamp(20px, 3.2vw, 44px);
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
+  .bar .value { font-size: clamp(12px, 1.8vw, 24px); }
+  .bar .label {
+    font-size: clamp(7px, .75vw, 10px);
+    margin-top: .8em;
+    text-transform: uppercase;
   }
-  .bar .label { font-size: clamp(11px, 1.3vw, 17px); margin-top: .25em; }
 
   .side {
     display: flex;
@@ -85,26 +127,28 @@
     text-align: right;
   }
   .title {
-    font-size: clamp(24px, 3.4vw, 44px);
+    font-size: clamp(14px, 1.9vw, 26px);
     font-weight: 400;
-    line-height: 1.08;
-    letter-spacing: -0.03em;
+    line-height: 1.6;
   }
   .week { display: flex; flex-direction: column; align-items: flex-end; }
-  .week-label { font-size: clamp(14px, 1.6vw, 21px); }
+  .week-label { font-size: clamp(10px, 1.1vw, 14px); margin-bottom: .8em; animation: blink 1.2s infinite steps(1); }
   .week-num {
     display: flex;
-    font-size: clamp(72px, 11vw, 148px);
+    font-size: clamp(44px, 7vw, 96px);
     line-height: 1;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
+    text-shadow:
+      0 0 1px #fff,
+      0 0 8px var(--accent-glow),
+      0 0 22px rgba(255, 180, 58, .45);
   }
-  .digit { position: relative; width: .6em; height: 1em; overflow: hidden; }
+  /* Padding gives the glow room so overflow clipping doesn't box it in */
+  .digit { position: relative; width: 1em; height: 1em; padding: .3em; margin: -.3em; box-sizing: content-box; overflow: hidden; }
   .digit span {
     position: absolute;
-    inset: 0;
+    inset: .3em;
     text-align: center;
-    transition: transform 650ms cubic-bezier(.7,0,.2,1), opacity 650ms;
+    transition: transform 500ms steps(6), opacity 500ms steps(6);
   }
   .digit span.out { transform: translateY(-100%); opacity: 0; }
   .digit span.in  { transform: translateY(100%);  opacity: 0; }
@@ -115,30 +159,43 @@
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 8px;
-    opacity: .35;
+    gap: 10px;
+    opacity: .5;
     transition: opacity .2s;
+    z-index: 1001;
   }
   .controls:hover { opacity: 1; }
   .controls button {
     background: transparent;
     color: var(--accent);
-    border: 1px solid currentColor;
-    border-radius: 999px;
-    padding: 6px 14px;
+    border: 2px solid currentColor;
+    box-shadow: 0 0 8px var(--accent-glow), inset 0 0 6px var(--accent-glow);
+    padding: 8px 12px;
     font: inherit;
-    font-size: 13px;
+    font-size: 10px;
+    text-transform: uppercase;
     cursor: pointer;
+  }
+  .controls button:hover { background: rgba(255, 242, 122, .12); }
+
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes flicker {
+    0%, 100% { filter: none; }
+    41% { filter: brightness(1.12); }
+    42% { filter: none; }
+    77% { filter: brightness(.9); }
+    78% { filter: none; }
   }
 
   @media (max-width: 720px) {
     .stage { grid-template-columns: 1fr; }
     .side { flex-direction: row; align-items: flex-end; order: -1; }
-    .bar { padding: 8px 5px; overflow: hidden; }
-    .bar .label { font-size: 10px; }
+    .bar { padding: 8px 3px; overflow: hidden; border-width: 2px; }
+    .bar .label { font-size: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .digit span { transition: none; }
+    .stage, .week-label { animation: none; }
   }
 </style>
 </head>
@@ -146,8 +203,8 @@
   <main class="stage">
     <div class="chart" id="chart" role="img" aria-label="Ranked bar chart of shapes"></div>
     <aside class="side">
-      <h1 class="title">Which shape<br />is winning<br />the week?</h1>
-      <div class="week" aria-live="polite">
+      <h1 class="title glow">Which shape<br />is winning<br />the week?</h1>
+      <div class="week glow" aria-live="polite">
         <div class="week-label">Week</div>
         <div class="week-num" id="weekNum"></div>
       </div>
@@ -172,6 +229,7 @@
   const TWEEN_MS = 1600;  // time values take to reach next week's data
   const MIN = 15, MAX = 99;
   const TOTAL_WEEKS = 52;
+  const BAR_GAP = 10;    // spacing so each bar's glow reads separately
   const MIN_BAR_PX = 110; // keep value/label/rank readable
 
   const chart = document.getElementById("chart");
@@ -185,7 +243,7 @@
   const bars = SHAPES.map(s => {
     const el = document.createElement("div");
     el.className = "bar";
-    el.style.background = s.color;
+    el.style.setProperty("--c", s.color);
     el.innerHTML = `<span class="rank"></span>
       <span class="meta"><span class="value"></span><span class="label">${s.name}</span></span>`;
     chart.appendChild(el);
@@ -280,9 +338,9 @@
       [b.y, b.vy] = spring(b.y, b.vy, b.rank, dt);
       [b.w, b.vw] = spring(b.w, b.vw, b.value, dt);
 
-      b.el.style.width = barW + "px";
+      b.el.style.width = (barW - BAR_GAP) + "px";
       b.el.style.height = Math.max(MIN_BAR_PX, (b.w / 100) * chartH) + "px";
-      b.el.style.transform = `translate3d(${b.y * barW}px, 0, 0)`;
+      b.el.style.transform = `translate3d(${b.y * barW + BAR_GAP / 2}px, 0, 0)`;
       // Climbing bars pass over falling ones
       b.el.style.zIndex = String(100 - Math.round(b.vy * 10));
       b.el.classList.toggle("moving", Math.abs(b.vy) > 0.4);
