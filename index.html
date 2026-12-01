@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Which shape is winning the week?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0e0e0e;
+    --card: #141414;
+    --ink: #111111;
+    --accent: #f3f0a2;
+    --bar-h: clamp(46px, 12.5vh, 92px);
+    --count: 6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--accent);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .stage {
+    width: min(1220px, 96vw);
+    background: var(--card);
+    border-radius: 22px;
+    padding: clamp(14px, 2.4vw, 28px);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: clamp(16px, 3vw, 48px);
+  }
+
+  .chart {
+    position: relative;
+    height: calc(var(--bar-h) * var(--count));
+    border-radius: 6px 0 0 18px;
+    overflow: hidden;
+  }
+
+  .bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: var(--bar-h);
+    color: var(--ink);
+    will-change: transform, width;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 clamp(10px, 1.6vw, 22px) 0 clamp(14px, 2.2vw, 28px);
+    box-shadow: 0 0 0 0 rgba(0,0,0,0);
+    transition: box-shadow .3s;
+  }
+  .bar.moving { box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .bar .rank {
+    font-size: clamp(13px, 1.5vw, 19px);
+    padding-top: clamp(12px, 1.8vh, 20px);
+    opacity: .85;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar .meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .bar .value {
+    font-size: clamp(26px, 4.2vw, 52px);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar .label { font-size: clamp(12px, 1.5vw, 19px); margin-top: .2em; }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .title {
+    font-size: clamp(24px, 3.4vw, 44px);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+  .week { display: flex; flex-direction: column; align-items: flex-end; }
+  .week-label { font-size: clamp(14px, 1.6vw, 21px); }
+  .week-num {
+    display: flex;
+    font-size: clamp(72px, 11vw, 148px);
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .digit { position: relative; width: .6em; height: 1em; overflow: hidden; }
+  .digit span {
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    transition: transform 650ms cubic-bezier(.7,0,.2,1), opacity 650ms;
+  }
+  .digit span.out { transform: translateY(-100%); opacity: 0; }
+  .digit span.in  { transform: translateY(100%);  opacity: 0; }
+
+  .controls {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    opacity: .35;
+    transition: opacity .2s;
+  }
+  .controls:hover { opacity: 1; }
+  .controls button {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  @media (max-width: 720px) {
+    .stage { grid-template-columns: 1fr; }
+    .side { flex-direction: row; align-items: flex-end; order: -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .digit span { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <div class="chart" id="chart" role="img" aria-label="Ranked bar chart of shapes"></div>
+    <aside class="side">
+      <h1 class="title">Which shape<br />is winning<br />the week?</h1>
+      <div class="week" aria-live="polite">
+        <div class="week-label">Week</div>
+        <div class="week-num" id="weekNum"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="controls">
+    <button id="toggle" type="button">Pause</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+
+<script>
+  const SHAPES = [
+    { name: "Dots",      color: "#506cf5" },
+    { name: "Stripes",   color: "#cde477" },
+    { name: "Zigzags",   color: "#e8776a" },
+    { name: "Blobs",     color: "#edc15a" },
+    { name: "Squiggles", color: "#da93d3" },
+    { name: "Swirls",    color: "#ae9df5" },
+  ];
+  const WEEK_MS = 2600;   // duration of one week
+  const TWEEN_MS = 1600;  // time values take to reach next week's data
+  const MIN = 15, MAX = 99;
+  const TOTAL_WEEKS = 52;
+  const MIN_BAR_PX = 150; // keep label/value readable
+
+  const chart = document.getElementById("chart");
+  const weekNumEl = document.getElementById("weekNum");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const easeInOut = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  const bars = SHAPES.map(s => {
+    const el = document.createElement("div");
+    el.className = "bar";
+    el.style.background = s.color;
+    el.innerHTML = `<span class="rank"></span>
+      <span class="meta"><span class="value"></span><span class="label">${s.name}</span></span>`;
+    chart.appendChild(el);
+    return {
+      ...s, el,
+      rankEl: el.querySelector(".rank"),
+      valueEl: el.querySelector(".value"),
+      from: 0, to: 0, value: 0,
+      y: 0, vy: 0, w: 0, vw: 0,
+      rank: 0, shownValue: -1, shownRank: -1,
+    };
+  });
+
+  function seed() {
+    bars.forEach(b => { b.from = b.to = b.value = rand(40, 95); });
+    [...bars].sort((a, b) => b.value - a.value)
+      .forEach((b, i) => { b.rank = b.y = i; b.vy = 0; b.w = b.value; b.vw = 0; });
+  }
+
+  // Random walk with mean reversion keeps the race competitive; occasional
+  // big swings force bars to leapfrog several places.
+  function nextWeekValues() {
+    bars.forEach(b => {
+      b.from = b.value;
+      const drift = (60 - b.value) * 0.15;
+      const swing = Math.random() < 0.18 ? rand(-30, 30) : rand(-14, 14);
+      b.to = clamp(b.value + drift + swing, MIN, MAX);
+    });
+  }
+
+  let week = 1;
+  function renderWeek(n, animate = true) {
+    const str = String(n).padStart(2, "0");
+    while (weekNumEl.children.length < str.length) {
+      const d = document.createElement("div");
+      d.className = "digit";
+      weekNumEl.appendChild(d);
+    }
+    [...weekNumEl.children].forEach((d, i) => {
+      const ch = str[i];
+      const cur = d.querySelector("span:not(.out)");
+      if (cur && cur.textContent === ch) return;
+      const next = document.createElement("span");
+      next.textContent = ch;
+      if (animate && cur && !reduceMotion) {
+        next.className = "in";
+        d.appendChild(next);
+        requestAnimationFrame(() => requestAnimationFrame(() => next.classList.remove("in")));
+        cur.classList.add("out");
+        setTimeout(() => cur.remove(), 700);
+      } else {
+        d.replaceChildren(next);
+      }
+    });
+  }
+
+  let running = true;
+  let last = performance.now();
+  let elapsed = 0;
+
+  // Critically-damped-ish spring for buttery position/width motion
+  const K = 120, C = 2 * Math.sqrt(K) * 0.92;
+  function spring(pos, vel, target, dt) {
+    const a = K * (target - pos) - C * vel;
+    vel += a * dt;
+    return [pos + vel * dt, vel];
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    if (running) {
+      elapsed += dt * 1000;
+      if (elapsed >= WEEK_MS) {
+        elapsed = 0;
+        week = week >= TOTAL_WEEKS ? 1 : week + 1;
+        if (week === 1) seed(); else nextWeekValues();
+        renderWeek(week);
+      }
+      const t = easeInOut(clamp(elapsed / TWEEN_MS, 0, 1));
+      bars.forEach(b => { b.value = b.from + (b.to - b.from) * t; });
+    }
+
+    // Rank from live values so overtakes happen mid-tween
+    [...bars].sort((a, b) => b.value - a.value).forEach((b, i) => { b.rank = i; });
+
+    const chartW = chart.clientWidth;
+    const barH = chart.clientHeight / bars.length;
+
+    bars.forEach(b => {
+      [b.y, b.vy] = spring(b.y, b.vy, b.rank, dt);
+      [b.w, b.vw] = spring(b.w, b.vw, b.value, dt);
+
+      b.el.style.width = Math.max(MIN_BAR_PX, (b.w / 100) * chartW) + "px";
+      b.el.style.transform = `translate3d(0, ${b.y * barH}px, 0)`;
+      // Climbing bars pass over falling ones
+      b.el.style.zIndex = String(100 - Math.round(b.vy * 10));
+      b.el.classList.toggle("moving", Math.abs(b.vy) > 0.4);
+
+      if (b.rank !== b.shownRank) { b.shownRank = b.rank; b.rankEl.textContent = "#" + (b.rank + 1); }
+      const v = Math.round(b.value);
+      if (v !== b.shownValue) { b.shownValue = v; b.valueEl.textContent = v + "%"; }
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  const toggleBtn = document.getElementById("toggle");
+  toggleBtn.addEventListener("click", () => {
+    running = !running;
+    toggleBtn.textContent = running ? "Pause" : "Play";
+  });
+  document.getElementById("restart").addEventListener("click", () => {
+    week = 1; elapsed = 0;
+    seed(); renderWeek(week);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+  });
+
+  seed();
+  renderWeek(week, false);
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
