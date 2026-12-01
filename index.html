@@ -214,7 +214,7 @@
   <div class="controls">
     <button id="toggle" type="button">Pause</button>
     <button id="restart" type="button">Restart</button>
-    <button id="sound" type="button" aria-pressed="false">Sound off</button>
+    <button id="sound" type="button" aria-pressed="false">Sound: Off</button>
   </div>
 
 <script>
@@ -301,6 +301,46 @@
     });
   }
 
+  // Swoosh: a burst of white noise through a sweeping band-pass filter,
+  // panned toward the bar that just overtook.
+  let audio = null, noiseBuf = null, soundOn = false, lastSwoosh = 0;
+  function initAudio() {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    noiseBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  function swoosh(pan) {
+    if (!soundOn || !audio) return;
+    const t = audio.currentTime;
+    if (t - lastSwoosh < 0.12) return; // avoid stacking during multi-bar leapfrogs
+    lastSwoosh = t;
+    const dur = 0.38;
+    const src = audio.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = audio.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(350, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, t + dur * 0.55);
+    bp.frequency.exponentialRampToValueAtTime(900, t + dur);
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.4, t + dur * 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = gain;
+    if (audio.createStereoPanner) {
+      const p = audio.createStereoPanner();
+      p.pan.setValueAtTime(clamp(pan + 0.3, -1, 1), t);
+      p.pan.linearRampToValueAtTime(clamp(pan - 0.3, -1, 1), t + dur);
+      gain.connect(p);
+      out = p;
+    }
+    src.connect(bp).connect(gain);
+    out.connect(audio.destination);
+    src.start(t, Math.random() * 0.5, dur);
+  }
+
   let running = true;
   let last = performance.now();
   let elapsed = 0;
@@ -335,7 +375,6 @@
     const chartH = chart.clientHeight;
     const barW = chart.clientWidth / bars.length;
 
-    let climber = null;
     bars.forEach(b => {
       [b.y, b.vy] = spring(b.y, b.vy, b.rank, dt);
       [b.w, b.vw] = spring(b.w, b.vw, b.value, dt);
@@ -348,71 +387,17 @@
       b.el.classList.toggle("moving", Math.abs(b.vy) > 0.4);
 
       if (b.rank !== b.shownRank) {
-        if (b.shownRank !== -1 && b.rank < b.shownRank) climber = b;
+        // Each overtake moves one bar up and one down; swoosh once, for the climber
+        if (b.shownRank !== -1 && b.rank < b.shownRank) swoosh((b.rank / (bars.length - 1)) * 2 - 1);
         b.shownRank = b.rank;
         b.rankEl.textContent = "#" + (b.rank + 1);
       }
       const v = Math.round(b.value);
       if (v !== b.shownValue) { b.shownValue = v; b.valueEl.textContent = v + "%"; }
     });
-    if (climber) sound.swoosh(climber.rank / (bars.length - 1));
 
     requestAnimationFrame(frame);
   }
-
-  // Synthesised swoosh: band-passed noise with a rising filter sweep
-  const sound = {
-    ctx: null, noise: null, enabled: false, lastAt: 0,
-    init() {
-      if (this.ctx) return;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      const len = Math.floor(this.ctx.sampleRate * 0.6);
-      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    },
-    // pos: 0 (left) .. 1 (right), used for stereo placement
-    swoosh(pos = 0.5) {
-      if (!this.enabled || !this.ctx || document.hidden) return;
-      const now = this.ctx.currentTime;
-      if (now - this.lastAt < 0.14) return; // avoid stacking during multi-way overtakes
-      this.lastAt = now;
-
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noise;
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.Q.value = 1.4;
-      filter.frequency.setValueAtTime(350, now);
-      filter.frequency.exponentialRampToValueAtTime(3200, now + 0.32);
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.45, now + 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-      let out = gain;
-      if (this.ctx.createStereoPanner) {
-        const pan = this.ctx.createStereoPanner();
-        pan.pan.value = (pos * 2 - 1) * 0.7;
-        gain.connect(pan);
-        out = pan;
-      }
-      src.connect(filter).connect(gain);
-      out.connect(this.ctx.destination);
-      src.start(now);
-      src.stop(now + 0.45);
-    },
-  };
-
-  const soundBtn = document.getElementById("sound");
-  function setSound(on) {
-    if (on) { sound.init(); sound.ctx?.resume(); }
-    sound.enabled = on && !!sound.ctx;
-    soundBtn.textContent = sound.enabled ? "Sound on" : "Sound off";
-    soundBtn.setAttribute("aria-pressed", String(sound.enabled));
-  }
-  soundBtn.addEventListener("click", () => setSound(!sound.enabled));
 
   const toggleBtn = document.getElementById("toggle");
   toggleBtn.addEventListener("click", () => {
@@ -422,6 +407,14 @@
   document.getElementById("restart").addEventListener("click", () => {
     week = 1; elapsed = 0;
     seed(); renderWeek(week);
+  });
+  const soundBtn = document.getElementById("sound");
+  soundBtn.addEventListener("click", () => {
+    if (!audio) initAudio();
+    soundOn = !soundOn;
+    if (soundOn) audio.resume();
+    soundBtn.textContent = soundOn ? "Sound: On" : "Sound: Off";
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
   });
   document.addEventListener("keydown", e => {
     if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
