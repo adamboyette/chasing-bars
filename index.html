@@ -13,8 +13,7 @@
     --card: #141414;
     --ink: #111111;
     --accent: #f3f0a2;
-    --bar-h: clamp(46px, 12.5vh, 92px);
-    --count: 6;
+    --chart-h: clamp(340px, 72vh, 620px);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -39,45 +38,44 @@
 
   .chart {
     position: relative;
-    height: calc(var(--bar-h) * var(--count));
-    border-radius: 6px 0 0 18px;
+    height: var(--chart-h);
+    border-radius: 0 0 6px 18px;
     overflow: hidden;
   }
 
   .bar {
     position: absolute;
     left: 0;
-    top: 0;
-    height: var(--bar-h);
+    bottom: 0;
     color: var(--ink);
-    will-change: transform, width;
+    will-change: transform, height;
     display: flex;
+    flex-direction: column;
     justify-content: space-between;
-    padding: 0 clamp(10px, 1.6vw, 22px) 0 clamp(14px, 2.2vw, 28px);
+    padding: clamp(10px, 1.4vw, 18px) clamp(8px, 1.2vw, 16px);
     box-shadow: 0 0 0 0 rgba(0,0,0,0);
     transition: box-shadow .3s;
   }
-  .bar.moving { box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .bar.moving { box-shadow: 10px 0 24px rgba(0,0,0,.35); }
   .bar .rank {
+    order: 2;
     font-size: clamp(13px, 1.5vw, 19px);
-    padding-top: clamp(12px, 1.8vh, 20px);
     opacity: .85;
     font-variant-numeric: tabular-nums;
   }
   .bar .meta {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    justify-content: center;
+    align-items: flex-start;
     line-height: 1;
     white-space: nowrap;
   }
   .bar .value {
-    font-size: clamp(26px, 4.2vw, 52px);
+    font-size: clamp(20px, 3.2vw, 44px);
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
-  .bar .label { font-size: clamp(12px, 1.5vw, 19px); margin-top: .2em; }
+  .bar .label { font-size: clamp(11px, 1.3vw, 17px); margin-top: .25em; }
 
   .side {
     display: flex;
@@ -136,6 +134,8 @@
   @media (max-width: 720px) {
     .stage { grid-template-columns: 1fr; }
     .side { flex-direction: row; align-items: flex-end; order: -1; }
+    .bar { padding: 8px 5px; overflow: hidden; }
+    .bar .label { font-size: 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .digit span { transition: none; }
@@ -172,7 +172,7 @@
   const TWEEN_MS = 1600;  // time values take to reach next week's data
   const MIN = 15, MAX = 99;
   const TOTAL_WEEKS = 52;
-  const MIN_BAR_PX = 150; // keep label/value readable
+  const MIN_BAR_PX = 110; // keep value/label/rank readable
 
   const chart = document.getElementById("chart");
   const weekNumEl = document.getElementById("weekNum");
@@ -273,15 +273,16 @@
     // Rank from live values so overtakes happen mid-tween
     [...bars].sort((a, b) => b.value - a.value).forEach((b, i) => { b.rank = i; });
 
-    const chartW = chart.clientWidth;
-    const barH = chart.clientHeight / bars.length;
+    const chartH = chart.clientHeight;
+    const barW = chart.clientWidth / bars.length;
 
     bars.forEach(b => {
       [b.y, b.vy] = spring(b.y, b.vy, b.rank, dt);
       [b.w, b.vw] = spring(b.w, b.vw, b.value, dt);
 
-      b.el.style.width = Math.max(MIN_BAR_PX, (b.w / 100) * chartW) + "px";
-      b.el.style.transform = `translate3d(0, ${b.y * barH}px, 0)`;
+      b.el.style.width = barW + "px";
+      b.el.style.height = Math.max(MIN_BAR_PX, (b.w / 100) * chartH) + "px";
+      b.el.style.transform = `translate3d(${b.y * barW}px, 0, 0)`;
       // Climbing bars pass over falling ones
       b.el.style.zIndex = String(100 - Math.round(b.vy * 10));
       b.el.classList.toggle("moving", Math.abs(b.vy) > 0.4);
